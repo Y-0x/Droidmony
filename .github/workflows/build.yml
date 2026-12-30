@@ -44,7 +44,7 @@ jobs:
     needs: rules
     if: needs.rules.outputs.only_texts != 'yes'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 140
     outputs:
       sha256: ${{ steps.app.outputs.sha256 }}
     steps:
@@ -57,6 +57,16 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: ${{ inputs.cache != 'no' && 'gradle' || '' }}
+      - name: Test signing key
+        env:
+          KEY: ${{ secrets.DROIDMONY_TEST_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/droidmony-test.jks"
+            echo "DROIDMONY_KEY=$RUNNER_TEMP/droidmony-test.jks" >> "$GITHUB_ENV"
+            echo "DROIDMONY_KEY_ALIAS=droidmony" >> "$GITHUB_ENV"
+            echo "DROIDMONY_KEY_PASS=android" >> "$GITHUB_ENV"
+          fi
       - uses: ./.github/actions/parts
         with:
           cache: ${{ inputs.cache }}

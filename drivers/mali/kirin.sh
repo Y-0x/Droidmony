@@ -1,5 +1,7 @@
 #!/bin/sh
-# Builds PanVK for Huawei Kirin 990 / Mali-G76 on HarmonyOS 4.2 (kbase JM 11.38).
+# Builds PanVK for Mali Job Manager GPUs on HarmonyOS: Huawei Kirin 990 / Mali-G76
+# (tested, kbase JM 11.38) and experimental Valhall v9 (G57/G68/G77/G78, arch 9;
+# the base series adds PAN_ARCH 9, the G68 model row and MediaTek JM atom layouts).
 # Output: build/vulkan.mali.so. Linux only; see docs/kirin990.md for the Docker
 # invocation used on macOS and for the matching sysroot/compiler requirement.
 #
@@ -14,12 +16,14 @@ S=$(cd "${SYSROOT:?set SYSROOT to the sysroot}" && pwd)
 W=${MALI_KIRIN_DIR:-$R/build/mali-kirin}
 mkdir -p "$W/bin" "$W/lib" "$R/build"
 
-# The Alpine sysroot used for testing (clang20 headers) needs clang 20. Do not
-# mix another LLVM's headers with it: clang 23 fails in arm_neon.h.
-MALI_CLANG=${MALI_CLANG:-/usr/bin/clang-20}
-MALI_CLANGXX=${MALI_CLANGXX:-/usr/bin/clang++-20}
-[ -x "$MALI_CLANG" ] && [ -x "$MALI_CLANGXX" ] || {
-  echo "missing clang 20: set MALI_CLANG and MALI_CLANGXX to matching compilers" >&2; exit 1; }
+# The compiler's own headers ($SYSROOT/cl) must be those of the clang that compiles.
+# Prefer clang 20 (the Alpine sysroot used for testing), else take the host's clang:
+# do not mix another LLVM's headers with it (clang 23 fails in clang 20's arm_neon.h).
+MALI_CLANG=${MALI_CLANG:-$(command -v clang-20 || command -v clang || true)}
+MALI_CLANGXX=${MALI_CLANGXX:-$(command -v clang++-20 || command -v clang++ || true)}
+[ -n "$MALI_CLANG" ] && [ -x "$MALI_CLANG" ] && [ -n "$MALI_CLANGXX" ] && [ -x "$MALI_CLANGXX" ] || {
+  echo "missing clang: set MALI_CLANG and MALI_CLANGXX to matching compilers" >&2; exit 1; }
+echo "Mali PanVK (JM) compiler: $MALI_CLANG"
 export MALI_CLANG MALI_CLANGXX
 if [ -z "${LLD:-}" ]; then LLD=$(command -v ld.lld || true); fi
 [ -n "$LLD" ] || { echo "missing ld.lld: set LLD" >&2; exit 1; }

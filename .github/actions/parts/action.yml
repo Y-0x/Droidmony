@@ -5,7 +5,7 @@ inputs:
     description: "no: build everything anew, as a release does. Otherwise what was built from the same sources before is taken"
     default: "yes"
   only:
-    description: "mali: nothing but the driver for Mali"
+    description: "mali: nothing but the driver for Mali (built with drivers/mali/kirin.sh, JM/v9)"
     default: ""
 runs:
   using: composite
@@ -47,7 +47,13 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/vulkan.mali.so
-        key: mali-${{ runner.os }}-${{ hashFiles('drivers/mali/**', 'drivers/mesa/cross.sh', 'drivers/mesa/*.cc', 'drivers/mesa/mesa.patch', 'tools/sysroot.sh') }}
+        key: mali-jm-${{ runner.os }}-${{ hashFiles('drivers/mali/**', 'drivers/mesa/cross.sh', 'drivers/mesa/*.cc', 'drivers/mesa/mesa.patch', 'tools/sysroot.sh') }}
+    - name: Kept Mali build tree
+      if: inputs.cache != 'no'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/mali-kirin
+        key: mali-jm-tree-${{ runner.os }}-${{ hashFiles('drivers/mali/**', 'drivers/mesa/cross.sh', 'drivers/mesa/*.cc', 'drivers/mesa/mesa.patch', 'tools/sysroot.sh') }}
     - name: Headers
       shell: bash
       run: "[ -e build/sysroot/include ] || sh tools/sysroot.sh"
@@ -69,7 +75,24 @@ runs:
         C=$(sed -n 's/.*COMMIT=\([0-9a-f]\{40\}\).*/\1/p' drivers/mesa/mesa.sh); M=$RUNNER_TEMP/mesa; git init -q "$M"
         for i in 1 2 3; do git -C "$M" fetch -q --depth 1 https://gitlab.freedesktop.org/mesa/mesa.git "$C" && break; sleep 20; done
         MESA=$M sh drivers/mesa/mesa.sh
+    - name: Free Mesa build tree
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: rm -rf build/mesa
     - name: Driver for Mali
       if: ${{ !cancelled() }}
       shell: bash
-      run: "[ -e build/vulkan.mali.so ] || sh drivers/mali/mali.sh"
+      run: |
+        [ -e build/vulkan.mali.so ] && exit 0
+        MC=$(command -v clang-20 || command -v clang)
+        MXX=$(command -v clang++-20 || command -v clang++)
+        S=$(cd build/sysroot && pwd)
+        D=$("$MC" -print-resource-dir)/include
+        if ! diff -rq "$D" "$S/cl" > /dev/null 2>&1; then rm -rf "$S/cl"; cp -r "$D" "$S/cl"; fi
+        MALI_CLANG="$MC" MALI_CLANGXX="$MXX" sh drivers/mali/kirin.sh
+    - name: Keep Mali build tree
+      if: inputs.cache != 'no'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/mali-kirin
+        key: mali-jm-tree-${{ runner.os }}-${{ hashFiles('drivers/mali/**', 'drivers/mesa/cross.sh', 'drivers/mesa/*.cc', 'drivers/mesa/mesa.patch', 'tools/sysroot.sh') }}
